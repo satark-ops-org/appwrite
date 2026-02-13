@@ -1,5 +1,6 @@
 <?php
 
+use Ahc\Jwt\JWT;
 use Appwrite\Event\Event;
 use Appwrite\Event\Migration;
 use Appwrite\Extend\Exception;
@@ -689,6 +690,44 @@ Http::get('/v1/migrations/:migrationId')
         }
 
         $response->dynamic($migration, Response::MODEL_MIGRATION);
+    });
+
+Http::get('/v1/migrations/appwrite/settings-key')
+    ->groups(['api', 'migrations'])
+    ->desc('Generate console API key for settings migration')
+    ->label('scope', 'migrations.read')
+    ->label('sdk', new Method(
+        namespace: 'migrations',
+        group: null,
+        name: 'getAppwriteSettingsKey',
+        description: '/docs/references/migrations/migration-appwrite-settings-key.md',
+        auth: [AuthType::KEY],
+        responses: [
+            new SDKResponse(
+                code: Response::STATUS_CODE_OK,
+                model: Response::MODEL_NONE,
+            )
+        ]
+    ))
+    ->inject('response')
+    ->inject('project')
+    ->action(function (Response $response, Document $project) {
+        $targetProjectId = $project->getId();
+
+        if (empty($targetProjectId)) {
+            throw new Exception(Exception::PROJECT_NOT_FOUND);
+        }
+
+        $jwt = new JWT(System::getEnv('_APP_OPENSSL_KEY_V1'), 'HS256', 120, 0);
+        $consoleKey = $jwt->encode([
+            'projectId' => 'console',
+            'scopes' => ['platforms.read', 'keys.read'],
+            'targetProjectId' => $targetProjectId,
+        ]);
+
+        $response
+            ->setStatusCode(Response::STATUS_CODE_OK)
+            ->json(['key' => API_KEY_DYNAMIC . '_' . $consoleKey]);
     });
 
 Http::get('/v1/migrations/appwrite/report')
