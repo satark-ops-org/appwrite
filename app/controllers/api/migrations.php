@@ -1,6 +1,7 @@
 <?php
 
 use Ahc\Jwt\JWT;
+use Appwrite\Auth\Key;
 use Appwrite\Event\Event;
 use Appwrite\Event\Migration;
 use Appwrite\Extend\Exception;
@@ -711,18 +712,31 @@ Http::get('/v1/migrations/appwrite/settings-key')
     ))
     ->inject('response')
     ->inject('project')
-    ->action(function (Response $response, Document $project) {
-        $targetProjectId = $project->getId();
+    ->inject('apiKey')
+    ->action(function (Response $response, Document $project, ?Key $apiKey) {
+        $projectId = $project->getId();
 
-        if (empty($targetProjectId)) {
+        if (empty($projectId)) {
             throw new Exception(Exception::PROJECT_NOT_FOUND);
+        }
+
+        $settingsScopes = ['platforms.read', 'keys.read'];
+        $apiKeyScopes = $apiKey?->getScopes() ?? [];
+        $scopes = \array_intersect($settingsScopes, $apiKeyScopes);
+
+        if (empty($scopes)) {
+            throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
         }
 
         $jwt = new JWT(System::getEnv('_APP_OPENSSL_KEY_V1'), 'HS256', 120, 0);
         $consoleKey = $jwt->encode([
             'projectId' => 'console',
-            'scopes' => ['platforms.read', 'keys.read'],
-            'targetProjectId' => $targetProjectId,
+            'name' => 'Migration Settings Key',
+            'source' => 'migration',
+            'scopes' => \array_values($scopes),
+            'resources' => [
+                ['type' => 'projects', 'id' => $projectId],
+            ],
         ]);
 
         $response

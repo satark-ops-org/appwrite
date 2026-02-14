@@ -273,14 +273,24 @@ Http::init()
 
         $scopes = \array_unique($scopes);
 
-        // Migration-scoped keys (with targetProjectId) can only access routes
-        // that have a :projectId param matching the key's target project.
-        // This allows any /v1/projects/:projectId/* endpoint to be used during
-        // migration without needing per-route labels, while blocking all other routes.
-        if (!empty($apiKey) && !empty($apiKey->getTargetProjectId())) {
+        // Resource-scoped keys can only access routes with URL params
+        // matching the key's resource claims. Each resource specifies a type
+        // (e.g. "projects") which maps to a URL param (e.g. ":projectId").
+        if (!empty($apiKey) && !empty($apiKey->getResources())) {
             $pathValues = $route->getPathValues($request);
-            $routeProjectId = $pathValues['projectId'] ?? '';
-            if (empty($routeProjectId) || $routeProjectId !== $apiKey->getTargetProjectId()) {
+            $authorized = false;
+
+            foreach ($apiKey->getResources() as $resource) {
+                $paramName = \rtrim($resource['type'], 's') . 'Id';
+                $routeValue = $pathValues[$paramName] ?? '';
+
+                if (!empty($routeValue) && $routeValue === $resource['id']) {
+                    $authorized = true;
+                    break;
+                }
+            }
+
+            if (!$authorized) {
                 throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
             }
         }
