@@ -1,7 +1,6 @@
 <?php
 
 use Ahc\Jwt\JWT;
-use Appwrite\Auth\Key;
 use Appwrite\Event\Event;
 use Appwrite\Event\Migration;
 use Appwrite\Extend\Exception;
@@ -710,19 +709,25 @@ Http::get('/v1/migrations/appwrite/settings-key')
             )
         ]
     ))
+    ->param('resources', [], new ArrayList(new WhiteList(['platforms', 'keys', 'schedules'])), 'List of resource types to request access for.', true)
     ->inject('response')
     ->inject('project')
-    ->inject('apiKey')
-    ->action(function (Response $response, Document $project, ?Key $apiKey) {
+    ->action(function (array $resources, Response $response, Document $project) {
         $projectId = $project->getId();
 
         if (empty($projectId)) {
             throw new Exception(Exception::PROJECT_NOT_FOUND);
         }
 
-        $settingsScopes = ['platforms.read', 'keys.read'];
-        $apiKeyScopes = $apiKey?->getScopes() ?? [];
-        $scopes = \array_intersect($settingsScopes, $apiKeyScopes);
+        $allowedScopes = [
+            'platforms' => 'platforms.read',
+            'keys' => 'keys.read',
+            'schedules' => 'schedules.read',
+        ];
+
+        $scopes = empty($resources)
+            ? \array_values($allowedScopes)
+            : \array_values(\array_intersect_key($allowedScopes, \array_flip($resources)));
 
         if (empty($scopes)) {
             throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
@@ -733,7 +738,14 @@ Http::get('/v1/migrations/appwrite/settings-key')
             'projectId' => 'console',
             'name' => 'Migration Settings Key',
             'source' => 'migration',
-            'scopes' => \array_values($scopes),
+            'scopes' => $scopes,
+            'disabledMetrics' => [
+                METRIC_DATABASES_OPERATIONS_READS,
+                METRIC_DATABASES_OPERATIONS_WRITES,
+                METRIC_NETWORK_REQUESTS,
+                METRIC_NETWORK_INBOUND,
+                METRIC_NETWORK_OUTBOUND,
+            ],
             'resources' => [
                 ['type' => 'projects', 'id' => $projectId],
             ],

@@ -273,25 +273,50 @@ Http::init()
 
         $scopes = \array_unique($scopes);
 
-        // Resource-scoped keys can only access routes with URL params
-        // matching the key's resource claims. Each resource specifies a type
-        // (e.g. "projects") which maps to a URL param (e.g. ":projectId").
-        if (!empty($apiKey) && !empty($apiKey->getResources())) {
-            $pathValues = $route->getPathValues($request);
-            $authorized = false;
-
-            foreach ($apiKey->getResources() as $resource) {
-                $paramName = \rtrim($resource['type'], 's') . 'Id';
-                $routeValue = $pathValues[$paramName] ?? '';
-
-                if (!empty($routeValue) && $routeValue === $resource['id']) {
-                    $authorized = true;
-                    break;
-                }
+        // Migration-sourced keys must have resource claims.
+        if (!empty($apiKey) && $apiKey->getSource() === 'migration') {
+            if (empty($apiKey->getResources())) {
+                throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
             }
 
-            if (!$authorized) {
-                throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
+            $isProjectsGroup = \in_array('projects', $route->getGroups());
+
+            if ($isProjectsGroup) {
+                // Console endpoints (e.g. /v1/projects/:projectId/platforms)
+                // use :projectId URL param for data scoping.
+                // Validate the URL param matches a project resource claim.
+                $pathValues = $route->getPathValues($request);
+                $authorized = false;
+
+                foreach ($apiKey->getResources() as $resource) {
+                    if ($resource['type'] === 'projects' && ($pathValues['projectId'] ?? '') === $resource['id']) {
+                        $authorized = true;
+                        break;
+                    }
+                }
+
+                if (!$authorized) {
+                    throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
+                }
+            } else {
+                // Non-console endpoints (e.g. /v1/schedules) use $project->getId()
+                // for data scoping. Override project from console → target project
+                // so downstream endpoints see the correct project context.
+                foreach ($apiKey->getResources() as $resource) {
+                    if ($resource['type'] === 'projects') {
+                        $targetProject = $authorization->skip(
+                            fn () => $dbForPlatform->getDocument('projects', $resource['id'])
+                        );
+
+                        if ($targetProject->isEmpty()) {
+                            throw new Exception(Exception::PROJECT_NOT_FOUND);
+                        }
+
+                        $project = $targetProject;
+                        Http::setResource('project', fn () => $targetProject);
+                        break;
+                    }
+                }
             }
         }
 

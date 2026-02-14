@@ -288,9 +288,6 @@ class Migrations extends Action
         );
     }
 
-    /**
-     * @throws Exception
-     */
     protected function generateAPIKey(Document $project): string
     {
         $jwt = new JWT(System::getEnv('_APP_OPENSSL_KEY_V1'), 'HS256', 86400, 0);
