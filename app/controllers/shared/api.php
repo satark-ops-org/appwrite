@@ -292,9 +292,9 @@ Http::init()
                     throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
                 }
             } else {
-                // Non-console endpoints (e.g. /v1/schedules) use $project->getId()
-                // for data scoping. Override project from console → target project
-                // so downstream endpoints see the correct project context.
+                // Endpoints outside the 'projects' group scope data by
+                // $project->getId(). Override project from console to the
+                // target project so downstream handlers see the correct context.
                 $targetProject = $authorization->skip(
                     fn () => $dbForPlatform->getDocument('projects', $scopedProjectId)
                 );
