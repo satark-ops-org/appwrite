@@ -273,7 +273,9 @@ Http::init()
 
         $scopes = \array_unique($scopes);
 
-        // Migration-sourced keys are scoped to a single project.
+        // Migration-sourced keys are scoped to a single project's console
+        // endpoints (e.g. /v1/projects/:projectId/platforms). Verify the
+        // URL :projectId matches the token's scopedProjectId.
         if (!empty($apiKey) && $apiKey->getSource() === 'migration') {
             $scopedProjectId = $apiKey->getScopedProjectId();
 
@@ -281,30 +283,10 @@ Http::init()
                 throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
             }
 
-            $isProjectsGroup = \in_array('projects', $route->getGroups());
+            $pathValues = $route->getPathValues($request);
 
-            if ($isProjectsGroup) {
-                // Console endpoints (e.g. /v1/projects/:projectId/platforms)
-                // use :projectId URL param for data scoping.
-                $pathValues = $route->getPathValues($request);
-
-                if (($pathValues['projectId'] ?? '') !== $scopedProjectId) {
-                    throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
-                }
-            } else {
-                // Endpoints outside the 'projects' group scope data by
-                // $project->getId(). Override project from console to the
-                // target project so downstream handlers see the correct context.
-                $targetProject = $authorization->skip(
-                    fn () => $dbForPlatform->getDocument('projects', $scopedProjectId)
-                );
-
-                if ($targetProject->isEmpty()) {
-                    throw new Exception(Exception::PROJECT_NOT_FOUND);
-                }
-
-                $project = $targetProject;
-                Http::setResource('project', fn () => $targetProject);
+            if (($pathValues['projectId'] ?? '') !== $scopedProjectId) {
+                throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
             }
         }
 
