@@ -28,7 +28,7 @@ class Key
         protected bool $projectCheckDisabled = false,
         protected bool $previewAuthDisabled = false,
         protected bool $deploymentStatusIgnored = false,
-        protected array $resources = [],
+        protected string $scopedProjectId = '',
         protected string $source = '',
     ) {
     }
@@ -105,9 +105,9 @@ class Key
         return $this->projectCheckDisabled;
     }
 
-    public function getResources(): array
+    public function getScopedProjectId(): string
     {
-        return $this->resources;
+        return $this->scopedProjectId;
     }
 
     public function getSource(): string
@@ -173,11 +173,11 @@ class Key
                 $projectCheckDisabled = $payload['projectCheckDisabled'] ?? false;
                 $previewAuthDisabled = $payload['previewAuthDisabled'] ?? false;
                 $deploymentStatusIgnored = $payload['deploymentStatusIgnored'] ?? false;
-                $resources = $payload['resources'] ?? [];
+                $scopedProjectId = $payload['scopedProjectId'] ?? '';
                 $source = $payload['source'] ?? '';
 
-                // Keys with resources are restricted — only use explicit JWT scopes
-                if (!empty($resources)) {
+                // Keys with a scoped project are restricted — only use explicit JWT scopes
+                if (!empty($scopedProjectId)) {
                     $scopes = $payload['scopes'] ?? [];
                 } else {
                     $scopes = \array_merge($payload['scopes'] ?? [], $scopes);
@@ -202,7 +202,7 @@ class Key
                     $projectCheckDisabled,
                     $previewAuthDisabled,
                     $deploymentStatusIgnored,
-                    $resources,
+                    $scopedProjectId,
                     $source
                 );
             case API_KEY_STANDARD:

@@ -273,9 +273,11 @@ Http::init()
 
         $scopes = \array_unique($scopes);
 
-        // Migration-sourced keys must have resource claims.
+        // Migration-sourced keys are scoped to a single project.
         if (!empty($apiKey) && $apiKey->getSource() === 'migration') {
-            if (empty($apiKey->getResources())) {
+            $scopedProjectId = $apiKey->getScopedProjectId();
+
+            if (empty($scopedProjectId)) {
                 throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
             }
 
@@ -284,39 +286,25 @@ Http::init()
             if ($isProjectsGroup) {
                 // Console endpoints (e.g. /v1/projects/:projectId/platforms)
                 // use :projectId URL param for data scoping.
-                // Validate the URL param matches a project resource claim.
                 $pathValues = $route->getPathValues($request);
-                $authorized = false;
 
-                foreach ($apiKey->getResources() as $resource) {
-                    if ($resource['type'] === 'projects' && ($pathValues['projectId'] ?? '') === $resource['id']) {
-                        $authorized = true;
-                        break;
-                    }
-                }
-
-                if (!$authorized) {
+                if (($pathValues['projectId'] ?? '') !== $scopedProjectId) {
                     throw new Exception(Exception::GENERAL_UNAUTHORIZED_SCOPE);
                 }
             } else {
                 // Non-console endpoints (e.g. /v1/schedules) use $project->getId()
                 // for data scoping. Override project from console → target project
                 // so downstream endpoints see the correct project context.
-                foreach ($apiKey->getResources() as $resource) {
-                    if ($resource['type'] === 'projects') {
-                        $targetProject = $authorization->skip(
-                            fn () => $dbForPlatform->getDocument('projects', $resource['id'])
-                        );
+                $targetProject = $authorization->skip(
+                    fn () => $dbForPlatform->getDocument('projects', $scopedProjectId)
+                );
 
-                        if ($targetProject->isEmpty()) {
-                            throw new Exception(Exception::PROJECT_NOT_FOUND);
-                        }
-
-                        $project = $targetProject;
-                        Http::setResource('project', fn () => $targetProject);
-                        break;
-                    }
+                if ($targetProject->isEmpty()) {
+                    throw new Exception(Exception::PROJECT_NOT_FOUND);
                 }
+
+                $project = $targetProject;
+                Http::setResource('project', fn () => $targetProject);
             }
         }
 

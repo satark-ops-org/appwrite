@@ -746,9 +746,7 @@ Http::get('/v1/migrations/appwrite/settings-key')
                 METRIC_NETWORK_INBOUND,
                 METRIC_NETWORK_OUTBOUND,
             ],
-            'resources' => [
-                ['type' => 'projects', 'id' => $projectId],
-            ],
+            'scopedProjectId' => $projectId,
         ]);
 
         $response
